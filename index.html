@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>電位と荷電粒子の運動シミュレーター</title>
+<style>
+  :root{
+    --bg:#ffffff;
+    --panel:#f5f8ff;
+    --accent:#4a6cff;
+    --text:#1a1a2a;
+    --danger:#ff4a6c;
+    --border:#cdd3ff;
+    --curve-outline:#ffffff;
+    --energy:#00a36c;
+    --input-border:#9ea8ff;
+    --label:#4a4f7a;
+  }
+
+  /* ===== 全体レイアウト ===== */
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Noto Sans JP",sans-serif;
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    overflow:hidden;
+  }
+
+  header{
+    flex:0 0 auto;
+    background:var(--panel);
+    border-bottom:2px solid var(--accent);
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:flex-start;
+    justify-content:space-between;
+    column-gap:1rem;
+    row-gap:0.5rem;
+    padding:0.5rem 0.75rem; /* ←縦をさらに圧縮 */
+  }
+
+  /* 左側：タイトルだけ。余白も詰めた */
+  .title-area{
+    flex:0 0 auto;
+    min-width:200px;
+    max-width:260px;
+  }
+  h1{
+    font-size:0.9rem;
+    margin:0;
+    line-height:1.2;
+    font-weight:600;
+    color:var(--accent);
+  }
+  .subtitle{
+    font-size:0.65rem;
+    color:#555;
+    line-height:1.3;
+    margin-top:0.25rem;
+  }
+
+  /* 右側：パラメーター入力をタイトに詰めたコントロールバー */
+  .control-bar{
+    flex:1 1 auto;
+    min-width:0;
+    display:flex;
+    flex-direction:column;
+    row-gap:0.4rem;
+  }
+
+  /* 上段と下段の2行: 1行に複数項目を横並び */
+  .control-row{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:flex-end;
+    column-gap:0.75rem;
+    row-gap:0.4rem;
+    font-size:0.7rem;
+  }
+
+  /* 各入力の小ブロックをカードではなくインライン化 */
+  .ctrl-compact{
+    display:flex;
+    flex-direction:column;
+    min-width:70px;
+  }
+
+  .ctrl-compact label{
+    font-size:0.6rem;
+    line-height:1.2;
+    color:var(--label);
+    font-weight:500;
+    margin-bottom:0.15rem;
+    white-space:nowrap;
+  }
+
+  .ctrl-compact input{
+    font-size:0.7rem;
+    line-height:1.2;
+    padding:0.3rem 0.4rem;
+    border-radius:0.4rem;
+    border:1px solid var(--input-border);
+    background:#fff;
+    min-width:4.5rem;
+    box-sizing:border-box;
+    color:var(--text);
+  }
+
+  /* ボタンもコンパクトに横並び */
+  .button-block{
+    display:flex;
+    flex-direction:row;
+    align-items:flex-end;
+    column-gap:0.5rem;
+  }
+  button.playpause{
+    appearance:none;
+    cursor:pointer;
+    border:0;
+    background:var(--accent);
+    color:white;
+    font-weight:600;
+    border-radius:0.4rem;
+    padding:0.45rem 0.6rem;
+    font-size:0.7rem;
+    line-height:1.2;
+    box-shadow:0 4px 8px rgb(74 108 255 / 0.3);
+    white-space:nowrap;
+  }
+  button.playpause[data-running="true"]{
+    background:var(--danger);
+    box-shadow:0 4px 8px rgb(255 74 108 / 0.3);
+  }
+  button.reset{
+    appearance:none;
+    cursor:pointer;
+    border:2px solid var(--accent);
+    background:#fff;
+    color:var(--accent);
+    font-weight:600;
+    border-radius:0.4rem;
+    padding:0.45rem 0.6rem;
+    font-size:0.7rem;
+    line-height:1.2;
+    white-space:nowrap;
+  }
+
+  /* ===== メインエリア全体 ===== */
+  main{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    padding:0.5rem 0.75rem;
+    gap:0.5rem;
+    overflow:hidden;
+  }
+
+  footer{
+    flex:0 0 auto;
+    font-size:0.6rem;
+    text-align:center;
+    color:#777;
+    padding:0.35rem 0.75rem 0.5rem;
+    line-height:1.3;
+    background:#fff;
+    border-top:1px solid var(--border);
+  }
+
+  .upper-lower-wrapper{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    gap:0.5rem;
+  }
+
+  /* ===== 各表示エリア ===== */
+  .area-top{
+    flex:0 0 auto;
+    height:120px; /* 少し低くして縦を節約 */
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+  }
+  .area-bottom{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+  }
+
+  .area-box{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:0.6rem;
+    box-shadow:0 4px 8px rgb(0 0 0 / 0.06);
+    padding:0.5rem 0.75rem;
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+  }
+
+  .area-head{
+    font-size:0.7rem;
+    font-weight:600;
+    color:var(--accent);
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    flex-wrap:wrap;
+    gap:0.4rem;
+    line-height:1.2;
+    margin-bottom:0.4rem;
+  }
+  .note{
+    font-size:0.6rem;
+    font-weight:400;
+    color:#666;
+    line-height:1.3;
+  }
+  .legend{
+    font-size:0.6rem;
+    display:flex;
+    flex-wrap:wrap;
+    gap:0.5rem 0.75rem;
+    color:#444;
+    line-height:1.2;
+  }
+  .legend span.swatch{
+    display:inline-block;
+    width:0.8rem;
+    height:0.8rem;
+    border-radius:0.2rem;
+    margin-right:0.3rem;
+    vertical-align:middle;
+  }
+  .swatch.V { background:var(--accent); }
+  .swatch.particle { background:var(--danger); }
+  .swatch.totalE { background:var(--energy); }
+
+  /* ===== キャンバス表示領域 ===== */
+  .canvas-wrap{
+    flex:1 1 auto;
+    min-height:0;
+    background:#fff;
+    border:1px solid var(--border);
+    border-radius:0.5rem;
+    position:relative;
+    box-shadow:inset 0 0 0 2px #eef1ff, 0 4px 8px rgb(0 0 0 / 0.05);
+    display:flex;
+    overflow:hidden;
+  }
+
+  /* 上段の横一列運動：少し低めでOK */
+  .motionCanvasWrapper{
+    flex:0 0 auto;
+    height:70px;
+  }
+
+  /* 下段のV(x)グラフ：できるだけ縦を広く確保 */
+  .potentialCanvasWrapper{
+    flex:1 1 auto;
+    min-height:0;
+    height:170px; /* ←ここを拡大 */
+  }
+
+  canvas{
+    width:100%;
+    height:100%;
+    display:block;
+    border-radius:0.5rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <!-- 左：タイトル -->
+  <div class="title-area">
+    <h1>電位と荷電粒子の運動</h1>
+  </div>
+
+  <!-- 右：ぎゅっと詰めたパラメーター入力 -->
+  <div class="control-bar">
+
+    <!-- 1段目：m, q, x0, v0 -->
+    <div class="control-row">
+      <div class="ctrl-compact">
+        <label>m [kg]</label>
+        <input type="number" id="massInput" value="1" min="0.001" step="0.1">
+      </div>
+      <div class="ctrl-compact">
+        <label>q [C]</label>
+        <input type="number" id="chargeInput" value="1" step="0.1">
+      </div>
+      <div class="ctrl-compact">
+        <label>x₀ [m]</label>
+        <input type="number" id="x0Input" value="0" step="1">
+      </div>
+      <div class="ctrl-compact">
+        <label>v₀ [m/s]</label>
+        <input type="number" id="v0Input" value="5" step="0.5">
+      </div>
+    </div>
+
+    <!-- 2段目：Xmin, Xmax, Vmin, Vmax, ボタン -->
+    <div class="control-row">
+      <div class="ctrl-compact">
+        <label>Xmin [m]</label>
+        <input type="number" id="xminInput" value="0" step="1">
+      </div>
+      <div class="ctrl-compact">
+        <label>Xmax [m]</label>
+        <input type="number" id="xmaxInput" value="20" min="1" step="1">
+      </div>
+      <div class="ctrl-compact">
+        <label>Vmin [V]</label>
+        <input type="number" id="vminInput" value="-10" step="1">
+      </div>
+      <div class="ctrl-compact">
+        <label>Vmax [V]</label>
+        <input type="number" id="vmaxInput" value="10" step="1">
+      </div>
+
+      <div class="button-block">
+        <button class="playpause" id="playPauseBtn" data-running="false">▶ 再生</button>
+        <button class="reset" id="resetBtn">↺ リセット</button>
+      </div>
+    </div>
+
+  </div>
+</header>
+
+<main>
+  <div class="upper-lower-wrapper">
+
+    <!-- 上段: x軸上の運動 -->
+    <section class="area-top area-box">
+      <div class="area-head">
+        <div>
+          粒子の位置（上段: x軸上の運動）
+          <div class="note">横方向が位置x[m]、赤い玉が荷電粒子</div>
+        </div>
+      </div>
+
+      <div class="canvas-wrap motionCanvasWrapper">
+        <canvas id="motionCanvas"></canvas>
+      </div>
+    </section>
+
+    <!-- 下段: V(x)と粒子 -->
+    <section class="area-bottom area-box">
+      <div class="area-head">
+        <div>
+          電位 V(x) と粒子（下段: 粒子がポテンシャル曲線の上を動くイメージ）
+          <div class="note">
+            黒い点をドラッグで上下に動かすと、そのxでの電位V(x)が変わります。
+          </div>
+        </div>
+
+        <div class="legend">
+          <div><span class="swatch V"></span>V(x)</div>
+          <div><span class="swatch particle"></span>粒子の位置</div>
+          <div><span class="swatch totalE"></span>E/q（エネルギー高さ）</div>
+        </div>
+      </div>
+
+      <div class="canvas-wrap potentialCanvasWrapper">
+        <canvas id="potentialCanvas"></canvas>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  E = (1/2) m v² + q V(x) ／ Eより高い障壁(=E/qより上のV)は超えられず反射
+</footer>
+
+<script>
+/* ===========================
+   HiDPI対応
+=========================== */
+function setupHiDPICanvas(canvas){
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width  = Math.round(rect.width  * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  const ctx = canvas.getContext("2d");
+  if (ctx.resetTransform) ctx.resetTransform();
+  ctx.scale(dpr,dpr);
+  return ctx;
+}
+function getCanvasCSSSize(canvas){
+  const rect = canvas.getBoundingClientRect();
+  return {W:rect.width, H:rect.height};
+}
+
+/* ===========================
+   物理状態・パラメータ
+=========================== */
+let m = 1;
+let q = 1;
+let xMin = 0;
+let xMax = 20;
+let x = 0;
+let v = 5;
+let totalE = null;
+let running = false;
+
+let dragIndex = null;
+
+// Vpoints[i] で x = xMin + i の電位[V]
+let Vpoints = [];
+function initV(){
+  Vpoints = [];
+  const len = (xMax - xMin) + 1;
+  for(let i=0;i<len;i++){
+    Vpoints.push(0);
+  }
+}
+initV();
+
+/* ===========================
+   参照するDOM
+=========================== */
+const massInput   = document.getElementById("massInput");
+const chargeInput = document.getElementById("chargeInput");
+const x0Input     = document.getElementById("x0Input");
+const v0Input     = document.getElementById("v0Input");
+const xminInput   = document.getElementById("xminInput");
+const xmaxInput   = document.getElementById("xmaxInput");
+const vminInput   = document.getElementById("vminInput");
+const vmaxInput   = document.getElementById("vmaxInput");
+
+const playPauseBtn = document.getElementById("playPauseBtn");
+const resetBtn     = document.getElementById("resetBtn");
+
+const motionCanvas = document.getElementById("motionCanvas");
+const potCanvas    = document.getElementById("potentialCanvas");
+
+let motCtx = null;
+let potCtx = null;
+
+/* ===========================
+   V軸スケール
+=========================== */
+function getVRange(){
+  let userMin = parseFloat(vminInput.value);
+  let userMax = parseFloat(vmaxInput.value);
+
+  if(!Number.isNaN(userMin) && !Number.isNaN(userMax) && userMin < userMax){
+    return {minV:userMin, maxV:userMax};
+  }
+
+  // fallback: symmetric auto
+  const absVals = Vpoints.map(val=>Math.abs(val));
+  let maxAbs = Math.max(...absVals, 1);
+  if(maxAbs < 10) maxAbs = 10;
+  return {minV:-maxAbs, maxV:maxAbs};
+}
+
+/* ===========================
+   座標変換
+=========================== */
+function worldToMotionCanvas(xWorld){
+  const {W,H} = getCanvasCSSSize(motionCanvas);
+  const px = ((xWorld - xMin)/(xMax - xMin))*W;
+  const py = H/2;
+  return {px,py};
+}
+function worldToPotCanvas(xWorld, Vval){
+  const {W,H} = getCanvasCSSSize(potCanvas);
+  const {minV,maxV} = getVRange();
+  const px = ((xWorld - xMin)/(xMax - xMin))*W;
+  const py = H - ((Vval - minV)/(maxV - minV))*H;
+  return {px,py};
+}
+
+/* ===========================
+   ポテンシャル関係
+=========================== */
+function xOfIndex(i){
+  return xMin + i;
+}
+
+function Vof(xPos){
+  if(xPos <= xMin) return Vpoints[0];
+  if(xPos >= xMax) return Vpoints[Vpoints.length-1];
+
+  const rel = xPos - xMin;
+  const i0 = Math.floor(rel);
+  const i1 = i0 + 1;
+  const t  = rel - i0;
+
+  const v0 = Vpoints[i0] ?? Vpoints[Vpoints.length-1];
+  const v1 = Vpoints[i1] ?? Vpoints[Vpoints.length-1];
+  return v0*(1-t) + v1*t;
+}
+function dVdx(xPos){
+  const h = 0.001;
+  return (Vof(xPos+h)-Vof(xPos-h))/(2*h);
+}
+function accelAt(xPos){
+  const F = q * ( - dVdx(xPos) );
+  return F / m;
+}
+function reflectIfNeeded(){
+  const diff = totalE - q*Vof(x);
+  if(diff < 0){
+    v = -v;
+  }
+}
+
+/* ===========================
+   描画：上段
+=========================== */
+function drawMotion(){
+  const {W,H} = getCanvasCSSSize(motionCanvas);
+  motCtx.clearRect(0,0,W,H);
+
+  // 中央ライン
+  motCtx.strokeStyle = "#9ea8ff";
+  motCtx.lineWidth = 2;
+  motCtx.beginPath();
+  motCtx.moveTo(0,H/2);
+  motCtx.lineTo(W,H/2);
+  motCtx.stroke();
+
+  // 目盛り（2 m刻み）
+  motCtx.fillStyle="#000";
+  motCtx.font="10px sans-serif";
+  for(let xi=Math.ceil(xMin); xi<=xMax; xi+=2){
+    const p = worldToMotionCanvas(xi);
+    motCtx.beginPath();
+    motCtx.moveTo(p.px, p.py-6);
+    motCtx.lineTo(p.px, p.py+6);
+    motCtx.strokeStyle="#cdd3ff";
+    motCtx.lineWidth=1;
+    motCtx.stroke();
+    motCtx.fillText(xi+" m", p.px-10, p.py+16);
+  }
+
+  // 粒子
+  const pNow = worldToMotionCanvas(x);
+  motCtx.fillStyle="var(--danger)";
+  motCtx.beginPath();
+  motCtx.arc(pNow.px,pNow.py,7,0,Math.PI*2);
+  motCtx.fill();
+  motCtx.strokeStyle="#fff";
+  motCtx.lineWidth=2;
+  motCtx.stroke();
+}
+
+/* ===========================
+   描画：下段
+=========================== */
+function drawPotential(){
+  const {W,H} = getCanvasCSSSize(potCanvas);
+  potCtx.clearRect(0,0,W,H);
+
+  // 縦グリッド: xの目盛り
+  potCtx.strokeStyle="rgba(158,168,255,0.2)";
+  potCtx.lineWidth=1;
+  for(let xi=Math.ceil(xMin); xi<=xMax; xi+=2){
+    const {px} = worldToPotCanvas(xi,0);
+    potCtx.beginPath();
+    potCtx.moveTo(px,0);
+    potCtx.lineTo(px,H);
+    potCtx.stroke();
+  }
+
+  // 横グリッド: Vの目盛り
+  const {minV,maxV} = getVRange();
+  const steps=4;
+  potCtx.font="10px sans-serif";
+  for(let s=0;s<=steps;s++){
+    const Vmark = minV + (maxV-minV)*s/steps;
+    const {py} = worldToPotCanvas(xMin,Vmark);
+
+    potCtx.strokeStyle="rgba(158,168,255,0.2)";
+    potCtx.lineWidth=1;
+    potCtx.beginPath();
+    potCtx.moveTo(0,py);
+    potCtx.lineTo(W,py);
+    potCtx.stroke();
+
+    potCtx.fillStyle = (Math.abs(Vmark) < 1e-6) ? "#000" : "#666";
+    potCtx.fillText(Vmark.toFixed(1)+" V",4,py-2);
+
+    if(Math.abs(Vmark) < 1e-6){
+      potCtx.strokeStyle="rgba(0,0,0,0.4)";
+      potCtx.lineWidth=1.5;
+      potCtx.beginPath();
+      potCtx.moveTo(0,py);
+      potCtx.lineTo(W,py);
+      potCtx.stroke();
+    }
+  }
+
+  // V(x)カーブ（白→青の二重線）
+  potCtx.lineWidth=4;
+  potCtx.strokeStyle="var(--curve-outline)";
+  potCtx.beginPath();
+  for(let i=0;i<Vpoints.length;i++){
+    const xx = xOfIndex(i);
+    const {px,py} = worldToPotCanvas(xx,Vpoints[i]);
+    if(i===0) potCtx.moveTo(px,py);
+    else potCtx.lineTo(px,py);
+  }
+  potCtx.stroke();
+
+  potCtx.lineWidth=2.5;
+  potCtx.strokeStyle="var(--accent)";
+  potCtx.beginPath();
+  for(let i=0;i<Vpoints.length;i++){
+    const xx = xOfIndex(i);
+    const {px,py} = worldToPotCanvas(xx,Vpoints[i]);
+    if(i===0) potCtx.moveTo(px,py);
+    else potCtx.lineTo(px,py);
+  }
+  potCtx.stroke();
+
+  // E/q ライン
+  if(totalE!==null){
+    const EoverQ = totalE / q;
+    const {py:Ey} = worldToPotCanvas(xMin,EoverQ);
+    potCtx.strokeStyle="var(--energy)";
+    potCtx.setLineDash([6,4]);
+    potCtx.lineWidth=2;
+    potCtx.beginPath();
+    potCtx.moveTo(0,Ey);
+    potCtx.lineTo(W,Ey);
+    potCtx.stroke();
+    potCtx.setLineDash([]);
+
+    potCtx.fillStyle="var(--energy)";
+    potCtx.fillText("E/q = "+EoverQ.toFixed(2)+" V",5,Ey-6);
+  }
+
+  // 粒子の位置（赤丸）
+  const part = worldToPotCanvas(x,Vof(x));
+  potCtx.fillStyle="var(--danger)";
+  potCtx.beginPath();
+  potCtx.arc(part.px,part.py,6.5,0,Math.PI*2);
+  potCtx.fill();
+  potCtx.lineWidth=2;
+  potCtx.strokeStyle="#fff";
+  potCtx.stroke();
+
+  // ドラッグ可能な黒点
+  for(let i=0;i<Vpoints.length;i++){
+    const xx = xOfIndex(i);
+    const {px,py} = worldToPotCanvas(xx,Vpoints[i]);
+    potCtx.fillStyle="#000";
+    potCtx.beginPath();
+    potCtx.arc(px,py,4.5,0,Math.PI*2);
+    potCtx.fill();
+    potCtx.lineWidth=1.5;
+    potCtx.strokeStyle="#fff";
+    potCtx.stroke();
+  }
+}
+
+/* ===========================
+   シミュレーション更新
+=========================== */
+let lastTimestamp = null;
+function stepSimulation(dt){
+  reflectIfNeeded();
+  const a = accelAt(x);
+  v += a*dt;
+  x += v*dt;
+
+  // 端で反射
+  if(x < xMin){ x=xMin; v=-v; }
+  if(x > xMax){ x=xMax; v=-v; }
+}
+function animate(ts){
+  if(!running){
+    drawMotion();
+    drawPotential();
+    return;
+  }
+  if(lastTimestamp==null) lastTimestamp = ts;
+  const dtSec = (ts-lastTimestamp)/1000;
+  lastTimestamp = ts;
+
+  const simDt = dtSec*2.0;
+  const subStep = 5;
+  for(let k=0;k<subStep;k++){
+    stepSimulation(simDt/subStep);
+  }
+
+  drawMotion();
+  drawPotential();
+  requestAnimationFrame(animate);
+}
+
+/* ===========================
+   Vpoints のサイズ調整
+   xMin/xMaxが変わったときに、元の形をなるべく維持
+=========================== */
+function resizePotentialArrayPreservingShape(oldXMin, oldXMax){
+  const newLen = (xMax - xMin) + 1;
+  const oldMap = new Map();
+  for(let i=0;i<Vpoints.length;i++){
+    const X = oldXMin + i;
+    oldMap.set(X, Vpoints[i]);
+  }
+  const newArr = [];
+  for(let X = xMin; X<=xMax; X++){
+    if(oldMap.has(X)){
+      newArr.push(oldMap.get(X));
+    }else{
+      // 新しく増えた領域は端の値か0で埋める
+      if(X < oldXMin){
+        newArr.push(Vpoints[0] ?? 0);
+      }else if(X > oldXMax){
+        newArr.push(Vpoints[Vpoints.length-1] ?? 0);
+      }else{
+        newArr.push(0);
+      }
+    }
+  }
+  Vpoints = newArr;
+}
+
+/* ===========================
+   状態の更新
+=========================== */
+function resetParticleOnly(){
+  m    = parseFloat(massInput.value)   || 1;
+  q    = parseFloat(chargeInput.value) || 1;
+
+  const newXMin = parseFloat(xminInput.value) || 0;
+  const newXMax = parseFloat(xmaxInput.value) || (newXMin+1);
+
+  // 範囲が変わるならVpointsもリマップ
+  if(newXMin !== xMin || newXMax !== xMax){
+    const oldXMin = xMin;
+    const oldXMax = xMax;
+    xMin = newXMin;
+    xMax = newXMax;
+    resizePotentialArrayPreservingShape(oldXMin, oldXMax);
+  }else{
+    xMin = newXMin;
+    xMax = newXMax;
+  }
+
+  x = parseFloat(x0Input.value)||0;
+  v = parseFloat(v0Input.value)||0;
+  if(x < xMin) x = xMin;
+  if(x > xMax) x = xMax;
+
+  totalE = 0.5*m*v*v + q*Vof(x);
+  lastTimestamp = null;
+}
+
+function applyInputsToStateFull(){
+  m    = parseFloat(massInput.value)   || 1;
+  q    = parseFloat(chargeInput.value) || 1;
+
+  const newXMin = parseFloat(xminInput.value) || 0;
+  const newXMax = parseFloat(xmaxInput.value) || (newXMin+1);
+
+  if(newXMin !== xMin || newXMax !== xMax){
+    const oldXMin = xMin;
+    const oldXMax = xMax;
+    xMin = newXMin;
+    xMax = newXMax;
+    resizePotentialArrayPreservingShape(oldXMin, oldXMax);
+  }else{
+    xMin = newXMin;
+    xMax = newXMax;
+  }
+
+  x = parseFloat(x0Input.value)||0;
+  v = parseFloat(v0Input.value)||0;
+  if(x < xMin) x = xMin;
+  if(x > xMax) x = xMax;
+
+  totalE = 0.5*m*v*v + q*Vof(x);
+  lastTimestamp = null;
+}
+
+/* ===========================
+   初期化
+=========================== */
+function initializeAll(){
+  motCtx = setupHiDPICanvas(motionCanvas);
+  potCtx = setupHiDPICanvas(potCanvas);
+
+  applyInputsToStateFull();
+  drawMotion();
+  drawPotential();
+}
+
+/* ===========================
+   イベント
+=========================== */
+playPauseBtn.addEventListener("click",()=>{
+  running = !running;
+  playPauseBtn.dataset.running = running ? "true" : "false";
+  playPauseBtn.textContent = running ? "⏸ 一時停止" : "▶ 再生";
+  if(running){
+    lastTimestamp = null;
+    requestAnimationFrame(animate);
+  }else{
+    drawMotion();
+    drawPotential();
+  }
+});
+
+resetBtn.addEventListener("click",()=>{
+  running = false;
+  playPauseBtn.dataset.running = "false";
+  playPauseBtn.textContent = "▶ 再生";
+
+  resetParticleOnly();
+  drawMotion();
+  drawPotential();
+});
+
+/* ドラッグでV(x)編集 */
+function getMousePosInCanvas(canvas, evt){
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x:(evt.clientX-rect.left),
+    y:(evt.clientY-rect.top)
+  };
+}
+
+potCanvas.addEventListener("mousedown",(e)=>{
+  const pos = getMousePosInCanvas(potCanvas,e);
+  dragIndex = null;
+  for(let i=0;i<Vpoints.length;i++){
+    const xx = xOfIndex(i);
+    const {px,py} = worldToPotCanvas(xx,Vpoints[i]);
+    const dx = pos.x-px;
+    const dy = pos.y-py;
+    if(dx*dx+dy*dy < 10*10){
+      dragIndex = i;
+      break;
+    }
+  }
+});
+
+window.addEventListener("mousemove",(e)=>{
+  if(dragIndex===null) return;
+  const pos = getMousePosInCanvas(potCanvas,e);
+
+  const {H} = getCanvasCSSSize(potCanvas);
+  const {minV,maxV} = getVRange();
+  const py = pos.y;
+  let newV = minV + (maxV-minV)*(H-py)/H;
+  if(newV> 50) newV=50;
+  if(newV<-50) newV=-50;
+
+  Vpoints[dragIndex] = newV;
+
+  drawPotential();
+  drawMotion();
+});
+
+window.addEventListener("mouseup",()=>{
+  dragIndex = null;
+});
+
+/* 入力値が変わったらすぐ反映＋再描画 */
+[
+  massInput,chargeInput,
+  x0Input,v0Input,
+  xminInput,xmaxInput,
+  vminInput,vmaxInput
+].forEach(inp=>{
+  inp.addEventListener("change",()=>{
+    applyInputsToStateFull();
+    drawMotion();
+    drawPotential();
+  });
+});
+
+/* リサイズ時にHiDPI再セット */
+window.addEventListener("resize",()=>{
+  motCtx = setupHiDPICanvas(motionCanvas);
+  potCtx = setupHiDPICanvas(potCanvas);
+  drawMotion();
+  drawPotential();
+});
+
+/* 起動 */
+initializeAll();
+requestAnimationFrame(animate);
+
+</script>
+</body>
+</html>
